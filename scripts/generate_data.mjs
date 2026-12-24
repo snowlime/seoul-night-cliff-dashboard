@@ -117,11 +117,13 @@ const FIREFLY_STOPS = [
   { id: 'ff-gwanghwamun', name: '광화문', subLabel: '도심 거점', coords: [126.9769, 37.5714], route: 'current', dongName: '종로1·2·3·4가동' },
   { id: 'ff-hongdae', name: '홍대입구역', subLabel: '회차 · 02:10 막차', coords: [126.9237, 37.5572], route: 'current', dongName: '서교동' },
   // Proposed key hubs
+  { id: 'pr-wangsimni', name: '왕십리 (제안)', subLabel: '동부 연장 후보', coords: [127.0378, 37.5612], route: 'proposed', dongName: '왕십리도선동' },
   { id: 'pr-seongsu', name: '성수역 (제안)', subLabel: '절벽 1순위 거점', coords: [127.0560, 37.5446], route: 'proposed', dongName: '성수2가1동' },
   { id: 'pr-kondae', name: '건대입구 (제안)', subLabel: '2030 야간 수요 집중', coords: [127.0702, 37.5404], route: 'proposed', dongName: '화양동' },
   { id: 'pr-jamsil', name: '잠실역 (제안)', subLabel: '동남권 연계', coords: [127.1001, 37.5133], route: 'proposed', dongName: '잠실3동' },
   { id: 'pr-yeouido', name: '여의도 (제안)', subLabel: '오피스·한강 절벽', coords: [126.9242, 37.5216], route: 'proposed', dongName: '여의동' },
   { id: 'pr-yeongdeungpo', name: '영등포 (제안)', subLabel: '서남권 심야 환승', coords: [126.9078, 37.5156], route: 'proposed', dongName: '영등포동' },
+  { id: 'pr-sadang', name: '사당 (제안)', subLabel: '서부 연장 후보', coords: [126.9816, 37.4765], route: 'proposed', dongName: '사당1동' },
 ]
 
 // Domain-authentic landmark anchors [expected, actual, cliffIndex, nightPop, nightStores, note]

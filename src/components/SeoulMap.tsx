@@ -9,7 +9,7 @@ import {
   type GeoJSONSourceSpecification,
   type MapLayerMouseEvent,
 } from 'maplibre-gl'
-import { Box, Map as MapIcon, Search, X } from 'lucide-react'
+import { BusFront, Search, X } from 'lucide-react'
 import {
   QUADRANT_META,
   QUADRANT_ORDER,
@@ -53,29 +53,61 @@ const STOP_LABEL_CONFIG: Record<
   'ff-ddp': { short: 'DDP', anchor: 'bottom', offset: [0, -9] },
   'ff-gwanghwamun': { short: '광화문', anchor: 'bottom', offset: [0, -9] },
   'ff-hongdae': { short: '홍대입구', anchor: 'bottom', offset: [0, -9] },
+  'pr-wangsimni': { short: '왕십리', anchor: 'bottom', offset: [4, -9] },
   'pr-seongsu': { short: '성수', anchor: 'bottom', offset: [0, -9] },
   'pr-kondae': { short: '건대입구', anchor: 'left', offset: [9, -2] },
   'pr-jamsil': { short: '잠실', anchor: 'top', offset: [0, 9] },
   'pr-yeouido': { short: '여의도', anchor: 'left', offset: [9, 0] },
   'pr-yeongdeungpo': { short: '영등포', anchor: 'right', offset: [-9, 0] },
+  'pr-sadang': { short: '사당', anchor: 'top', offset: [0, 9] },
 }
 
 const ROUTE_INFO: Record<string, { title: string; path: string; kind: 'current' | 'proposed' }> = {
   current: {
-    title: '현재 운행 노선 (반딧불이 01)',
+    title: '현재 심야버스 (반딧불이 01)',
     path: '강남역 → 반포한강 → 서울역 → 명동 → DDP → 광화문 → 홍대입구',
     kind: 'current',
   },
   proposedA: {
-    title: '제안 노선 · 동부 연장 구간',
+    title: '제안 심야버스 · 동부 연장 구간',
     path: 'DDP → 왕십리 → 성수 → 건대입구 → 잠실 → 삼성 → 강남역',
     kind: 'proposed',
   },
   proposedB: {
-    title: '제안 노선 · 서부 연장 구간',
+    title: '제안 심야버스 · 서부 연장 구간',
     path: '홍대입구 → 합정 → 여의도 → 영등포 → 노량진 → 사당',
     kind: 'proposed',
   },
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v))
+}
+
+/** Smooth 2D color ramp expression per quadrant based on normalized intensity (0..1) */
+function buildQuadrantFillExpr(q: QuadrantCode, isDark: boolean): ExpressionSpecification {
+  if (q === 'Q2') {
+    // 심야 매출 부족: 부족분(gap)이 클수록 더 진한 코랄 레드
+    return isDark
+      ? ['interpolate', ['linear'], ['get', 'intensity'], 0, '#5a2d2a', 0.5, '#9d4841', 1, '#df6b61']
+      : ['interpolate', ['linear'], ['get', 'intensity'], 0, '#f7d5d1', 0.5, '#e58f87', 1, '#c4463c']
+  }
+  if (q === 'Q1') {
+    // 심야 활성 상권: 실제 매출 규모가 클수록 더 진한 차분한 블루
+    return isDark
+      ? ['interpolate', ['linear'], ['get', 'intensity'], 0, '#274261', 0.5, '#3e6d9e', 1, '#639ee0']
+      : ['interpolate', ['linear'], ['get', 'intensity'], 0, '#d2e4f6', 0.5, '#8bb3dc', 1, '#2f6db3']
+  }
+  if (q === 'Q4') {
+    // 기대 이상 상권: 예상보다 실제 매출이 많이 높을수록 더 진한 에메랄드 세이지
+    return isDark
+      ? ['interpolate', ['linear'], ['get', 'intensity'], 0, '#20473a', 0.5, '#35745d', 1, '#52b892']
+      : ['interpolate', ['linear'], ['get', 'intensity'], 0, '#d3ede2', 0.5, '#82c2a9', 1, '#288562']
+  }
+  // Q3 야간 한산 지역: 차분한 회색 계열 (매출 차이 크기에 따라 미세한 명도 변화)
+  return isDark
+    ? ['interpolate', ['linear'], ['get', 'intensity'], 0, '#1f2530', 1, '#364052']
+    : ['interpolate', ['linear'], ['get', 'intensity'], 0, '#ebeff4', 1, '#cbd4e0']
 }
 
 interface SeoulMapProps {
@@ -86,8 +118,6 @@ interface SeoulMapProps {
   onSelect: (admCd: string, fly?: boolean) => void
   quadrantFilter: QuadrantCode | 'ALL'
   onQuadrantFilterChange: (q: QuadrantCode | 'ALL') => void
-  is3D: boolean
-  onToggle3D: (next: boolean) => void
   showCurrentRoute: boolean
   onToggleCurrentRoute: (next: boolean) => void
   showProposedRoute: boolean
@@ -103,8 +133,6 @@ export function SeoulMap({
   onSelect,
   quadrantFilter,
   onQuadrantFilterChange,
-  is3D,
-  onToggle3D,
   showCurrentRoute,
   onToggleCurrentRoute,
   showProposedRoute,
@@ -149,14 +177,19 @@ export function SeoulMap({
         const d = dongMap.get(cd) || dongByName.get(f.properties.adm_nm)
         const q = d?.quadrant ?? 'Q3'
         const gap = d?.gap ?? 0
-        const height3D =
-          q === 'Q2'
-            ? Math.max(420, Math.min(2000, gap * 34))
-            : q === 'Q1'
-              ? Math.max(220, Math.min(900, (d?.actual ?? 40) * 8))
-              : q === 'Q4'
-                ? Math.max(160, Math.min(560, (d?.actual ?? 30) * 7))
-                : Math.max(20, Math.max(0, gap) * 6)
+        const actual = d?.actual ?? 0
+
+        // Intensity 0..1 within each category so deeper color = stronger revenue gap/scale
+        let intensity = 0.25
+        if (q === 'Q2') {
+          intensity = clamp01((gap - 2) / 48)
+        } else if (q === 'Q1') {
+          intensity = clamp01((actual - 36) / 72)
+        } else if (q === 'Q4') {
+          intensity = clamp01((Math.abs(gap) - 3) / 20)
+        } else {
+          intensity = clamp01(Math.abs(gap) / 18)
+        }
 
         return {
           type: 'Feature' as const,
@@ -166,9 +199,9 @@ export function SeoulMap({
             gu_nm: d?.gu_nm ?? f.properties.gu_nm ?? '',
             quadrant: q,
             expected: d?.expected ?? 0,
-            actual: d?.actual ?? 0,
+            actual,
             gap,
-            height3D,
+            intensity: Number(intensity.toFixed(3)),
           },
           geometry: f.geometry,
         }
@@ -201,11 +234,13 @@ export function SeoulMap({
       maxZoom: 14.5,
       pitch: 0,
       bearing: 0,
+      pitchWithRotate: false,
+      dragRotate: false,
       canvasContextAttributes: { antialias: true },
       attributionControl: false,
       style: {
         version: 8,
-        name: 'Seoul Calm Map',
+        name: 'Seoul Calm 2D Map',
         sources: {},
         layers: [
           {
@@ -217,7 +252,7 @@ export function SeoulMap({
       },
     })
 
-    map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right')
+    map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
 
     popupRef.current = new Popup({
       closeButton: false,
@@ -252,22 +287,20 @@ export function SeoulMap({
         data: enrichedGeoJSON as unknown as GeoJSONSourceSpecification['data'],
       })
 
+      // Crisp 2D fill layer with intensity shading
       map.addLayer({
-        id: 'dongs-extrusion',
-        type: 'fill-extrusion',
+        id: 'dongs-fill',
+        type: 'fill',
         source: 'dongs',
         paint: {
-          'fill-extrusion-color': [
-            'match',
-            ['get', 'quadrant'],
-            'Q1', QUADRANT_META.Q1.mapLight,
-            'Q2', QUADRANT_META.Q2.mapLight,
-            'Q4', QUADRANT_META.Q4.mapLight,
-            QUADRANT_META.Q3.mapLight,
+          'fill-color': [
+            'case',
+            ['==', ['get', 'quadrant'], 'Q2'], buildQuadrantFillExpr('Q2', false),
+            ['==', ['get', 'quadrant'], 'Q1'], buildQuadrantFillExpr('Q1', false),
+            ['==', ['get', 'quadrant'], 'Q4'], buildQuadrantFillExpr('Q4', false),
+            buildQuadrantFillExpr('Q3', false),
           ],
-          'fill-extrusion-height': 0,
-          'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': 0.86,
+          'fill-opacity': 0.9,
         },
       })
 
@@ -276,7 +309,7 @@ export function SeoulMap({
         type: 'line',
         source: 'dongs',
         paint: {
-          'line-color': 'rgba(255, 255, 255, 0.9)',
+          'line-color': 'rgba(255, 255, 255, 0.92)',
           'line-width': 0.85,
         },
       })
@@ -288,12 +321,12 @@ export function SeoulMap({
         filter: ['==', ['get', 'adm_cd'], ''],
         paint: {
           'line-color': '#0f172a',
-          'line-width': 2.4,
-          'line-opacity': 0.95,
+          'line-width': 2.6,
+          'line-opacity': 0.98,
         },
       })
 
-      // Proposed routes (Vivid Violet dashed line WITH solid crisp casing so every turn is crystal clear)
+      // Proposed night bus routes (Vivid Violet dashed line + solid crisp casing)
       map.addSource('firefly-proposed', {
         type: 'geojson',
         data: {
@@ -335,7 +368,6 @@ export function SeoulMap({
           'line-opacity': 0.98,
         },
       })
-      // Wide invisible hit layer for effortless hover on proposed routes
       map.addLayer({
         id: 'firefly-proposed-hit',
         type: 'line',
@@ -348,7 +380,6 @@ export function SeoulMap({
         },
       })
 
-      // Subtle waypoint dots along proposed routes so curves & transfer connections read clearly
       const proposedWaypoints = [
         ...dataset.fireflyRoutes.proposedA,
         ...dataset.fireflyRoutes.proposedB,
@@ -376,7 +407,7 @@ export function SeoulMap({
         },
       })
 
-      // Current Firefly 01 route (Bold Amber Gold solid line WITH crisp white/dark casing)
+      // Current Firefly 01 night bus route (Bold Amber Gold solid line + crisp casing)
       map.addSource('firefly-current', {
         type: 'geojson',
         data: {
@@ -456,7 +487,7 @@ export function SeoulMap({
         },
       })
 
-      // Crisp station labels with distinct color dot per route
+      // Crisp bus stop labels with distinct color dot per route
       markersRef.current.forEach((m) => m.remove())
       markersRef.current = dataset.fireflyStops.map((stop) => {
         const cfg = STOP_LABEL_CONFIG[stop.id] ?? {
@@ -489,7 +520,7 @@ export function SeoulMap({
           .addTo(map)
       })
 
-      // Route hover tooltips so users can instantly see where each line connects
+      // Route hover tooltips
       const showRoutePopup = (e: MapLayerMouseEvent) => {
         const feat = e.features?.[0]
         if (!feat) return
@@ -506,17 +537,17 @@ export function SeoulMap({
             : dark
               ? ROUTE_PROPOSED_DARK
               : ROUTE_PROPOSED_LIGHT
-        const badgeText = info.kind === 'current' ? '실선 · 운행 중' : '점선 · 연장 제안'
+        const badgeText = info.kind === 'current' ? '심야버스 실선 · 운행 중 (23:20~02:10)' : '심야버스 점선 · 연장 제안'
 
         popupRef.current
           ?.setLngLat(e.lngLat)
           .setHTML(`
-            <div style="min-width:190px;max-width:240px;">
+            <div style="min-width:195px;max-width:250px;">
               <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
                 <span style="display:inline-block;width:14px;height:0;border-top:${info.kind === 'current' ? '3px solid' : '3px dashed'} ${accent};"></span>
                 <strong style="font-size:12px;">${info.title}</strong>
               </div>
-              <div style="font-size:10px;opacity:0.7;margin-bottom:5px;">${badgeText}</div>
+              <div style="font-size:10px;opacity:0.72;margin-bottom:5px;">${badgeText}</div>
               <div style="font-size:11.5px;line-height:1.5;font-weight:500;">${info.path}</div>
             </div>
           `)
@@ -532,7 +563,7 @@ export function SeoulMap({
         })
       }
 
-      map.on('mousemove', 'dongs-extrusion', (e: MapLayerMouseEvent) => {
+      map.on('mousemove', 'dongs-fill', (e: MapLayerMouseEvent) => {
         if (hoveringRouteRef.current) return
         const feat = e.features?.[0]
         if (!feat) return
@@ -569,13 +600,13 @@ export function SeoulMap({
           .addTo(map)
       })
 
-      map.on('mouseleave', 'dongs-extrusion', () => {
+      map.on('mouseleave', 'dongs-fill', () => {
         if (hoveringRouteRef.current) return
         map.getCanvas().style.cursor = ''
         popupRef.current?.remove()
       })
 
-      map.on('click', 'dongs-extrusion', (e: MapLayerMouseEvent) => {
+      map.on('click', 'dongs-fill', (e: MapLayerMouseEvent) => {
         const feat = e.features?.[0]
         if (!feat) return
         const code = String((feat.properties as Record<string, unknown>).adm_cd)
@@ -597,7 +628,7 @@ export function SeoulMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Sync colors, theme, 2D/3D, quadrant filter, and route visibility
+  // Sync colors, theme, quadrant filter, selection border, and bus route visibility
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
@@ -631,53 +662,25 @@ export function SeoulMap({
       isDark ? '#1e1633' : '#f5f3ff'
     )
 
-    const c = (q: QuadrantCode) => (isDark ? QUADRANT_META[q].mapDark : QUADRANT_META[q].mapLight)
-    const dimmed = isDark ? '#1d222c' : '#e8edf2'
+    const dimmed = isDark ? '#1a1f29' : '#eaeff4'
 
-    const baseColorExpr: ExpressionSpecification =
+    const fillColorExpr: ExpressionSpecification =
       quadrantFilter === 'ALL'
         ? [
-            'match',
-            ['get', 'quadrant'],
-            'Q1', c('Q1'),
-            'Q2', c('Q2'),
-            'Q4', c('Q4'),
-            c('Q3'),
+            'case',
+            ['==', ['get', 'quadrant'], 'Q2'], buildQuadrantFillExpr('Q2', isDark),
+            ['==', ['get', 'quadrant'], 'Q1'], buildQuadrantFillExpr('Q1', isDark),
+            ['==', ['get', 'quadrant'], 'Q4'], buildQuadrantFillExpr('Q4', isDark),
+            buildQuadrantFillExpr('Q3', isDark),
           ]
         : [
             'case',
             ['==', ['get', 'quadrant'], quadrantFilter],
-            c(quadrantFilter),
+            buildQuadrantFillExpr(quadrantFilter, isDark),
             dimmed,
           ]
 
-    const colorExpr: ExpressionSpecification = selectedAdmCd
-      ? [
-          'case',
-          ['==', ['get', 'adm_cd'], selectedAdmCd],
-          [
-            'match',
-            ['get', 'quadrant'],
-            'Q1', isDark ? '#629bd9' : '#2e6db4',
-            'Q2', isDark ? '#e07268' : '#c44b41',
-            'Q4', isDark ? '#52b590' : '#2a8563',
-            isDark ? '#64748b' : '#94a3b8',
-          ],
-          baseColorExpr,
-        ]
-      : baseColorExpr
-
-    map.setPaintProperty('dongs-extrusion', 'fill-extrusion-color', colorExpr)
-    map.setPaintProperty(
-      'dongs-extrusion',
-      'fill-extrusion-height',
-      is3D
-        ? quadrantFilter === 'ALL'
-          ? ['get', 'height3D']
-          : ['case', ['==', ['get', 'quadrant'], quadrantFilter], ['get', 'height3D'], 20]
-        : 0
-    )
-    map.setPaintProperty('dongs-extrusion', 'fill-extrusion-opacity', is3D ? 0.9 : 0.86)
+    map.setPaintProperty('dongs-fill', 'fill-color', fillColorExpr)
 
     map.setFilter(
       'dongs-highlight',
@@ -733,17 +736,7 @@ export function SeoulMap({
         dot.style.backgroundColor = isCurrent ? currColor : propColor
       }
     }
-  }, [mapReady, isDark, is3D, quadrantFilter, selectedAdmCd, showCurrentRoute, showProposedRoute])
-
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !mapReady) return
-    map.easeTo({
-      pitch: is3D ? 48 : 0,
-      bearing: is3D ? -12 : 0,
-      duration: 750,
-    })
-  }, [is3D, mapReady])
+  }, [mapReady, isDark, quadrantFilter, selectedAdmCd, showCurrentRoute, showProposedRoute])
 
   useEffect(() => {
     const map = mapRef.current
@@ -753,11 +746,10 @@ export function SeoulMap({
     map.flyTo({
       center: target.center,
       zoom: Math.max(map.getZoom(), 11.9),
-      pitch: is3D ? 50 : 0,
-      duration: 750,
+      duration: 700,
       essential: true,
     })
-  }, [flySignal, selectedAdmCd, dongMap, is3D, mapReady])
+  }, [flySignal, selectedAdmCd, dongMap, mapReady])
 
   useEffect(() => {
     const el = containerRef.current
@@ -886,7 +878,7 @@ export function SeoulMap({
                 >
                   <span
                     className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: isDark ? meta.mapDark : meta.mapLight }}
+                    style={{ backgroundColor: isDark ? meta.darkColor : meta.color }}
                   />
                   <span className="hidden whitespace-nowrap xl:inline">{meta.shortLabel}</span>
                 </button>
@@ -895,42 +887,12 @@ export function SeoulMap({
           </div>
         </div>
 
-        {/* Right: View & High-Contrast Route toggles */}
+        {/* Right: Clear Night Bus route toggles with Bus icon */}
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-          <div className="card-surface flex items-center rounded-xl p-0.5">
-            <button
-              type="button"
-              onClick={() => onToggle3D(false)}
-              className={cn(
-                'flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition',
-                !is3D
-                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]'
-              )}
-            >
-              <MapIcon className="h-3 w-3" />
-              <span>2D</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggle3D(true)}
-              title="매출 부족분만큼 높이를 입체로 표시"
-              className={cn(
-                'flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition',
-                is3D
-                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]'
-              )}
-            >
-              <Box className="h-3 w-3" />
-              <span>3D 높이</span>
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={() => onToggleCurrentRoute(!showCurrentRoute)}
-            title="현재 운행 중인 반딧불이 01 노선 (노선에 마우스를 올리면 경유 구간을 볼 수 있습니다)"
+            title="현재 운행 중인 반딧불이 01 심야버스 (노선에 마우스를 올리면 경유 구간을 볼 수 있습니다)"
             className={cn(
               'card-surface flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition',
               showCurrentRoute
@@ -938,17 +900,18 @@ export function SeoulMap({
                 : 'text-[var(--text-muted)] opacity-70'
             )}
           >
+            <BusFront className="h-3.5 w-3.5 shrink-0" />
             <span
-              className="inline-block h-[3px] w-4 rounded-full"
+              className="inline-block h-[3px] w-3.5 rounded-full"
               style={{ backgroundColor: showCurrentRoute ? currColor : 'currentColor' }}
             />
-            <span>현재 노선</span>
+            <span>현재 심야버스</span>
           </button>
 
           <button
             type="button"
             onClick={() => onToggleProposedRoute(!showProposedRoute)}
-            title="연장 제안 노선: 동부(성수·건대·잠실) / 서부(여의도·영등포)"
+            title="연장 제안 심야버스: 동부(왕십리·성수·건대·잠실) / 서부(여의도·영등포·사당)"
             className={cn(
               'card-surface flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition',
               showProposedRoute
@@ -956,16 +919,17 @@ export function SeoulMap({
                 : 'text-[var(--text-muted)] opacity-70'
             )}
           >
+            <BusFront className="h-3.5 w-3.5 shrink-0" />
             <span
-              className="inline-block h-0 w-4 border-t-[3px] border-dashed"
+              className="inline-block h-0 w-3.5 border-t-[3px] border-dashed"
               style={{ borderColor: showProposedRoute ? propColor : 'currentColor' }}
             />
-            <span>제안 노선</span>
+            <span>제안 심야버스</span>
           </button>
         </div>
       </div>
 
-      {/* Clear bottom-left legend covering both 4 area types & 2 route styles */}
+      {/* Clear bottom-left legend covering 4 area types, intensity cue & 2 bus routes */}
       <div className="card-surface pointer-events-none absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3 py-2 text-[11px] text-[var(--text-secondary)]">
         {QUADRANT_ORDER.map((q) => (
           <div key={q} className="flex items-center gap-1.5">
@@ -979,35 +943,44 @@ export function SeoulMap({
           </div>
         ))}
 
+        <span className="h-3 w-px bg-[var(--border-strong)]" />
+
+        <div className="flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
+          <span
+            className="inline-block h-2.5 w-8 rounded-sm"
+            style={{
+              background: isDark
+                ? 'linear-gradient(to right, #5a2d2a, #9d4841, #df6b61)'
+                : 'linear-gradient(to right, #f7d5d1, #e58f87, #c4463c)',
+            }}
+          />
+          <span>진할수록 차이 큼</span>
+        </div>
+
         {(showCurrentRoute || showProposedRoute) && (
           <span className="h-3 w-px bg-[var(--border-strong)]" />
         )}
 
         {showCurrentRoute && (
-          <div className="flex items-center gap-1.5 font-medium text-amber-800 dark:text-amber-300">
+          <div className="flex items-center gap-1 font-medium text-amber-800 dark:text-amber-300">
+            <BusFront className="h-3 w-3" />
             <span
-              className="inline-block h-[3px] w-4 rounded-full"
+              className="inline-block h-[3px] w-3.5 rounded-full"
               style={{ backgroundColor: currColor }}
             />
-            <span>현재 노선</span>
+            <span>현재 심야버스</span>
           </div>
         )}
 
         {showProposedRoute && (
-          <div className="flex items-center gap-1.5 font-medium text-violet-800 dark:text-violet-300">
+          <div className="flex items-center gap-1 font-medium text-violet-800 dark:text-violet-300">
+            <BusFront className="h-3 w-3" />
             <span
-              className="inline-block h-0 w-4 border-t-[3px] border-dashed"
+              className="inline-block h-0 w-3.5 border-t-[3px] border-dashed"
               style={{ borderColor: propColor }}
             />
-            <span>제안 노선</span>
+            <span>제안 심야버스</span>
           </div>
-        )}
-
-        {is3D && (
-          <>
-            <span className="h-3 w-px bg-[var(--border-strong)]" />
-            <span className="text-[var(--text-muted)]">높이 = 매출 부족분</span>
-          </>
         )}
       </div>
     </div>

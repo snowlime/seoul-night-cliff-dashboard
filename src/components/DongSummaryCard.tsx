@@ -76,10 +76,10 @@ export function DongSummaryCard({
           <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
             {(() => {
               const routeLabel = dong.inCurrentFirefly
-                ? '현재 노선 경유'
+                ? '현재 심야버스 경유'
                 : dong.inProposedFirefly
-                  ? '제안 노선 후보'
-                  : '심야 노선 미연결'
+                  ? '제안 심야버스 후보'
+                  : '심야버스 미연결'
               const routeBadgeStyle = dong.inCurrentFirefly
                 ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-400/15 dark:text-amber-300 dark:border-amber-400/30'
                 : dong.inProposedFirefly

@@ -218,7 +218,7 @@ export function DongDetailDrawer({
                   </h3>
                   <span className="text-[11px] text-[var(--text-muted)]">단위: 억원</span>
                 </div>
-                <ShapWaterfallChart dong={dong} theme={theme} heightClass="h-[260px]" />
+                <ShapWaterfallChart dong={dong} theme={theme} heightClass="h-[230px]" />
               </div>
             )}
 

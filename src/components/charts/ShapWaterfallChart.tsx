@@ -11,68 +11,42 @@ interface ShapWaterfallChartProps {
 export function ShapWaterfallChart({
   dong,
   theme,
-  heightClass = 'h-[220px]',
+  heightClass = 'h-[240px]',
 }: ShapWaterfallChartProps) {
   const isDark = theme === 'dark'
   const textMain = isDark ? '#e2e8f0' : '#0f172a'
   const textMuted = isDark ? '#94a3b8' : '#64748b'
   const splitLine = isDark ? 'rgba(255,255,255,0.06)' : '#eef2f6'
+  const zeroLine = isDark ? 'rgba(255,255,255,0.28)' : '#94a3b8'
+
+  const posCol = isDark ? '#52b590' : '#2a8563'
+  const negCol = isDark ? '#e07268' : '#c44b41'
+
+  const { groupedItems, positiveSum, negativeSum } = useMemo(() => {
+    const positives = dong.shap
+      .filter((s) => s.value >= 0)
+      .sort((a, b) => b.value - a.value)
+    const negatives = dong.shap
+      .filter((s) => s.value < 0)
+      .sort((a, b) => a.value - b.value)
+
+    const pSum = positives.reduce((acc, s) => acc + s.value, 0)
+    const nSum = negatives.reduce((acc, s) => acc + s.value, 0)
+
+    return {
+      groupedItems: [...positives, ...negatives],
+      positiveSum: pSum,
+      negativeSum: nSum,
+    }
+  }, [dong.shap])
 
   const option = useMemo(() => {
-    const categories = ['서울 평균', ...dong.shap.map((s) => s.label), '실제 매출']
-    const assist: Array<number | string> = []
-    const pos: Array<number | string> = []
-    const neg: Array<number | string> = []
-    const total: Array<number | string> = []
-    const rawValues: string[] = [`기준값 ${dong.shapBase.toFixed(1)}억`]
-
-    assist.push(0)
-    pos.push('-')
-    neg.push('-')
-    total.push(dong.shapBase)
-
-    let running = dong.shapBase
-    for (const item of dong.shap) {
-      rawValues.push(item.rawValue ?? '')
-      if (item.value >= 0) {
-        assist.push(Number(running.toFixed(1)))
-        pos.push(Number(item.value.toFixed(1)))
-        neg.push('-')
-        total.push('-')
-        running += item.value
-      } else {
-        const abs = Math.abs(item.value)
-        running -= abs
-        assist.push(Number(Math.max(0, running).toFixed(1)))
-        pos.push('-')
-        neg.push(Number(abs.toFixed(1)))
-        total.push('-')
-      }
-    }
-
-    rawValues.push(`${dong.adm_nm} 실제`)
-    assist.push(0)
-    pos.push('-')
-    neg.push('-')
-    total.push(dong.actual)
-
-    const allPoints = [
-      ...dong.shap.reduce<number[]>((acc, s) => {
-        const prev = acc.length ? acc[acc.length - 1] : dong.shapBase
-        acc.push(prev + s.value)
-        return acc
-      }, []),
-      dong.shapBase,
-      dong.actual,
-      0,
-    ]
-    const yMin = Math.floor(Math.min(...allPoints) / 20) * 20
-    const yMax = Math.ceil((Math.max(...allPoints) + 12) / 20) * 20
-
-    const posCol = isDark ? '#4eb08a' : '#2c8a66'
-    const negCol = isDark ? '#e06c62' : '#c94a3f'
-    const baseCol = isDark ? '#475569' : '#94a3b8'
-    const finalCol = isDark ? '#5d96d6' : '#2e6db4'
+    const maxAbs = Math.max(
+      10,
+      ...groupedItems.map((item) => Math.abs(item.value))
+    )
+    // Round bound to a clean even multiple of 20 so X-axis ticks (-80, -40, 0, +40, +80) never crowd
+    const bound = Math.ceil((maxAbs * 1.55) / 20) * 20
 
     return {
       backgroundColor: 'transparent',
@@ -80,118 +54,139 @@ export function ShapWaterfallChart({
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
         backgroundColor: isDark ? '#1e222d' : '#ffffff',
-        borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#e2e8f0',
+        borderColor: isDark ? 'rgba(255,255,255,0.14)' : '#e2e8f0',
         borderWidth: 1,
         textStyle: { color: textMain, fontSize: 12, fontFamily: 'Pretendard, sans-serif' },
         formatter: (params: Array<{ dataIndex: number }>) => {
           if (!params?.length) return ''
-          const idx = params[0].dataIndex
-          const cat = categories[idx]
-          const rawInfo = rawValues[idx]
-            ? `<div style="font-size:11px;color:${textMuted};">${rawValues[idx]}</div>`
+          const item = groupedItems[params[0].dataIndex]
+          if (!item) return ''
+          const isPos = item.value >= 0
+          const sign = isPos ? '+' : ''
+          const col = isPos ? posCol : negCol
+          const rawLine = item.rawValue
+            ? `<div style="font-size:11px;color:${textMuted};margin-top:2px;">현재 수치: ${item.rawValue}</div>`
             : ''
-          if (idx === 0) {
-            return `<div><strong>${cat}</strong><div style="font-family:'JetBrains Mono',monospace;">${dong.shapBase.toFixed(1)}억</div>${rawInfo}</div>`
-          }
-          if (idx === categories.length - 1) {
-            return `<div><strong>${cat}</strong><div style="font-family:'JetBrains Mono',monospace;color:${finalCol};">${dong.actual.toFixed(1)}억</div>${rawInfo}</div>`
-          }
-          const item = dong.shap[idx - 1]
-          const sign = item.value >= 0 ? '+' : ''
-          const col = item.value >= 0 ? posCol : negCol
-          return `<div><strong>${cat}</strong><div style="font-family:'JetBrains Mono',monospace;color:${col};">${sign}${item.value.toFixed(1)}억</div>${rawInfo}</div>`
+          return `
+            <div>
+              <div style="font-weight:600;">${item.label}</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-weight:700;color:${col};margin-top:2px;">
+                ${sign}${item.value.toFixed(1)}억 (${isPos ? '매출 상승 요인' : '매출 하락 요인'})
+              </div>
+              ${rawLine}
+            </div>
+          `
         },
       },
-      grid: { top: 24, right: 8, bottom: 38, left: 32 },
+      grid: { top: 10, right: 48, bottom: 24, left: 94 },
       xAxis: {
-        type: 'category',
-        data: categories,
-        axisLine: { lineStyle: { color: isDark ? 'rgba(255,255,255,0.1)' : '#e2e8f0' } },
+        type: 'value',
+        min: -bound,
+        max: bound,
+        interval: bound / 2,
+        splitLine: { lineStyle: { color: splitLine } },
+        axisLine: { show: false },
         axisTick: { show: false },
         axisLabel: {
           color: textMuted,
-          fontSize: 9.5,
-          interval: 0,
-          formatter: (val: string) => (val.length > 5 ? `${val.slice(0, 4)}\n${val.slice(4)}` : val),
+          fontSize: 10,
+          fontFamily: 'JetBrains Mono, monospace',
+          formatter: (val: number) => (val > 0 ? `+${val}` : `${val}`),
         },
       },
       yAxis: {
-        type: 'value',
-        min: Math.max(0, yMin),
-        max: yMax,
-        interval: 20,
-        splitLine: { lineStyle: { color: splitLine } },
-        axisLabel: { color: textMuted, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' },
+        type: 'category',
+        inverse: true,
+        data: groupedItems.map((item) => item.label),
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: textMain,
+          fontSize: 11.5,
+          fontWeight: 500,
+          fontFamily: 'Pretendard, sans-serif',
+        },
       },
       series: [
         {
-          name: 'Assist',
+          name: '요인 영향',
           type: 'bar',
-          stack: 'wf',
-          silent: true,
-          itemStyle: { color: 'transparent' },
-          data: assist,
-        },
-        {
-          name: '상승',
-          type: 'bar',
-          stack: 'wf',
-          barMaxWidth: 26,
-          itemStyle: { color: posCol, borderRadius: [3, 3, 3, 3] },
-          label: {
-            show: true,
-            position: 'top',
-            distance: 5,
-            fontSize: 9.5,
-            color: posCol,
-            fontFamily: 'JetBrains Mono, monospace',
-            formatter: (p: { value: number | string }) =>
-              p.value === '-' ? '' : `+${Number(p.value).toFixed(1)}`,
+          barMaxWidth: 18,
+          data: groupedItems.map((item) => {
+            const isPos = item.value >= 0
+            return {
+              value: item.value,
+              itemStyle: {
+                color: isPos ? posCol : negCol,
+                borderRadius: isPos ? [0, 5, 5, 0] : [5, 0, 0, 5],
+              },
+              label: {
+                show: true,
+                position: isPos ? 'right' : 'left',
+                distance: 6,
+                color: isPos ? posCol : negCol,
+                fontSize: 11,
+                fontWeight: 600,
+                fontFamily: 'JetBrains Mono, monospace',
+                formatter: `${isPos ? '+' : ''}${item.value.toFixed(1)}억`,
+              },
+            }
+          }),
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            label: { show: false },
+            lineStyle: { color: zeroLine, width: 1.4, type: 'solid' },
+            data: [{ xAxis: 0 }],
           },
-          data: pos,
-        },
-        {
-          name: '하락',
-          type: 'bar',
-          stack: 'wf',
-          barMaxWidth: 26,
-          itemStyle: { color: negCol, borderRadius: [3, 3, 3, 3] },
-          label: {
-            show: true,
-            position: 'bottom',
-            distance: 5,
-            fontSize: 9.5,
-            color: negCol,
-            fontFamily: 'JetBrains Mono, monospace',
-            formatter: (p: { value: number | string }) =>
-              p.value === '-' ? '' : `-${Number(p.value).toFixed(1)}`,
-          },
-          data: neg,
-        },
-        {
-          name: '기준/최종',
-          type: 'bar',
-          stack: 'wf',
-          barMaxWidth: 26,
-          itemStyle: {
-            color: (p: { dataIndex: number }) => (p.dataIndex === 0 ? baseCol : finalCol),
-            borderRadius: [3, 3, 0, 0],
-          },
-          label: {
-            show: true,
-            position: 'top',
-            fontSize: 9.5,
-            fontWeight: 600,
-            color: textMain,
-            fontFamily: 'JetBrains Mono, monospace',
-            formatter: (p: { value: number | string }) =>
-              p.value === '-' ? '' : `${Number(p.value).toFixed(1)}`,
-          },
-          data: total,
         },
       ],
     }
-  }, [dong, isDark, textMain, textMuted, splitLine])
+  }, [groupedItems, isDark, textMain, textMuted, splitLine, zeroLine, posCol, negCol])
 
-  return <EChartBox option={option} className={`w-full ${heightClass}`} />
+  return (
+    <div className="space-y-3">
+      {/* Clear 1-glance summary formula: 서울 평균 + 상승 합계 - 하락 합계 = 실제 매출 */}
+      <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-[var(--surface-subtle)] p-2 text-center">
+        <div>
+          <div className="text-[10px] text-[var(--text-muted)]">서울 평균</div>
+          <div className="mt-0.5 font-mono text-[12px] font-semibold text-[var(--text)] tabular-nums">
+            {dong.shapBase.toFixed(1)}억
+          </div>
+        </div>
+        <div>
+          <div className="text-[10px] font-medium text-[#2a8563] dark:text-[#52b590]">상승 합계</div>
+          <div className="mt-0.5 font-mono text-[12px] font-semibold text-[#2a8563] tabular-nums dark:text-[#52b590]">
+            +{positiveSum.toFixed(1)}억
+          </div>
+        </div>
+        <div>
+          <div className="text-[10px] font-medium text-[#c44b41] dark:text-[#e07268]">하락 합계</div>
+          <div className="mt-0.5 font-mono text-[12px] font-semibold text-[#c44b41] tabular-nums dark:text-[#e07268]">
+            {negativeSum.toFixed(1)}억
+          </div>
+        </div>
+        <div className="border-l border-[var(--border-strong)] pl-1">
+          <div className="text-[10px] font-medium text-[#2e6db4] dark:text-[#629bd9]">실제 매출</div>
+          <div className="mt-0.5 font-mono text-[12px] font-bold text-[#2e6db4] tabular-nums dark:text-[#629bd9]">
+            {dong.actual.toFixed(1)}억
+          </div>
+        </div>
+      </div>
+
+      {/* Color group legend */}
+      <div className="flex items-center justify-between px-1 text-[10.5px] text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-sm bg-[#2a8563] dark:bg-[#52b590]" />
+          <span>위쪽 초록: 매출을 올린 요인 (+)</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-sm bg-[#c44b41] dark:bg-[#e07268]" />
+          <span>아래쪽 빨강: 매출을 내린 요인 (-)</span>
+        </span>
+      </div>
+
+      <EChartBox option={option} className={`w-full ${heightClass}`} />
+    </div>
+  )
 }

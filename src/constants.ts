@@ -106,5 +106,5 @@ export const ROUTE_CURRENT_DARK = '#fbbf24'
 export const ROUTE_PROPOSED_LIGHT = '#7c3aed'
 export const ROUTE_PROPOSED_DARK = '#c084fc'
 
-export const SEOUL_CENTER: [number, number] = [126.986, 37.551]
-export const SEOUL_DEFAULT_ZOOM = 10.62
+export const SEOUL_CENTER: [number, number] = [126.992, 37.532]
+export const SEOUL_DEFAULT_ZOOM = 10.28

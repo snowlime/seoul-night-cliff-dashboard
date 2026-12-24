@@ -27,7 +27,6 @@ export function App() {
   const [selectedAdmCd, setSelectedAdmCd] = useState<string | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [quadrantFilter, setQuadrantFilter] = useState<QuadrantCode | 'ALL'>('ALL')
-  const [is3D, setIs3D] = useState(false) // Clean 2D default!
   const [showCurrentRoute, setShowCurrentRoute] = useState(true)
   const [showProposedRoute, setShowProposedRoute] = useState(true)
   const [flySignal, setFlySignal] = useState(0)
@@ -194,8 +193,6 @@ export function App() {
                 onSelect={handleSelectOnMap}
                 quadrantFilter={quadrantFilter}
                 onQuadrantFilterChange={setQuadrantFilter}
-                is3D={is3D}
-                onToggle3D={setIs3D}
                 showCurrentRoute={showCurrentRoute}
                 onToggleCurrentRoute={setShowCurrentRoute}
                 showProposedRoute={showProposedRoute}

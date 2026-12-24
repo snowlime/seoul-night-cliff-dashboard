@@ -20,6 +20,36 @@ const LABELED_DONGS: Record<
   합정동: { label: '합정동', position: 'top' },
 }
 
+const SOLID_BOX_STYLE: Record<
+  QuadrantCode,
+  { bgLight: string; borderLight: string; bgDark: string; borderDark: string }
+> = {
+  Q1: {
+    bgLight: '#eef5fc',
+    borderLight: '#9bc2e6',
+    bgDark: '#172334',
+    borderDark: '#3f6d9e',
+  },
+  Q2: {
+    bgLight: '#fdf1f0',
+    borderLight: '#e8b3ad',
+    bgDark: '#2b1a1c',
+    borderDark: '#8f443e',
+  },
+  Q4: {
+    bgLight: '#ecf7f2',
+    borderLight: '#9dd5be',
+    bgDark: '#152922',
+    borderDark: '#35745d',
+  },
+  Q3: {
+    bgLight: '#f1f5f9',
+    borderLight: '#cbd5e1',
+    bgDark: '#1e2430',
+    borderDark: '#475569',
+  },
+}
+
 interface QuadrantScatterChartProps {
   dongs: DongMetrics[]
   expectedCut: number
@@ -88,8 +118,8 @@ export function QuadrantScatterChart({
               fontSize: 11,
               fontWeight: 600,
               fontFamily: 'Pretendard, sans-serif',
-              backgroundColor: isDark ? 'rgba(22,25,34,0.92)' : 'rgba(255,255,255,0.94)',
-              borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)',
+              backgroundColor: isDark ? 'rgba(22,25,34,0.94)' : 'rgba(255,255,255,0.96)',
+              borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.1)',
               borderWidth: 1,
               padding: [2, 5],
               borderRadius: 4,
@@ -119,9 +149,10 @@ export function QuadrantScatterChart({
     const colQ3 = isDark ? QUADRANT_META.Q3.darkColor : QUADRANT_META.Q3.color
     const colQ4 = isDark ? QUADRANT_META.Q4.darkColor : QUADRANT_META.Q4.color
 
-    const pillBg = (q: QuadrantCode) => (isDark ? QUADRANT_META[q].bgDark : QUADRANT_META[q].bgLight)
-    const pillBorder = (q: QuadrantCode) =>
-      isDark ? QUADRANT_META[q].borderDark : QUADRANT_META[q].borderLight
+    const boxBg = (q: QuadrantCode) =>
+      isDark ? SOLID_BOX_STYLE[q].bgDark : SOLID_BOX_STYLE[q].bgLight
+    const boxBorder = (q: QuadrantCode) =>
+      isDark ? SOLID_BOX_STYLE[q].borderDark : SOLID_BOX_STYLE[q].borderLight
 
     return {
       backgroundColor: 'transparent',
@@ -163,7 +194,7 @@ export function QuadrantScatterChart({
           `
         },
       },
-      grid: { top: 48, right: 32, bottom: 54, left: 60 },
+      grid: { top: 54, right: 68, bottom: 54, left: 62 },
       xAxis: {
         name: '예상 심야 매출 (억원/월) →',
         nameLocation: 'middle',
@@ -194,6 +225,7 @@ export function QuadrantScatterChart({
           name: '배경',
           type: 'scatter',
           silent: true,
+          z: 1,
           symbolSize: 0,
           data: [],
           markArea: {
@@ -235,15 +267,18 @@ export function QuadrantScatterChart({
             silent: true,
             symbol: 'none',
             data: [
+              // Place 기준 labels outside the top & right edges so they NEVER touch quadrant boxes
               {
                 xAxis: expectedCut,
                 lineStyle: { color: isDark ? '#64748b' : '#94a3b8', type: 'dashed', width: 1.5 },
                 label: {
                   show: true,
-                  position: 'insideEndTop',
+                  position: 'end',
+                  distance: 6,
                   formatter: `기준 ${expectedCut}억`,
                   color: textMuted,
-                  fontSize: 10,
+                  fontSize: 10.5,
+                  fontWeight: 600,
                   fontFamily: 'JetBrains Mono, monospace',
                 },
               },
@@ -252,10 +287,12 @@ export function QuadrantScatterChart({
                 lineStyle: { color: isDark ? '#64748b' : '#94a3b8', type: 'dashed', width: 1.5 },
                 label: {
                   show: true,
-                  position: 'insideEndTop',
+                  position: 'end',
+                  distance: 6,
                   formatter: `기준 ${actualCut}억`,
                   color: textMuted,
-                  fontSize: 10,
+                  fontSize: 10.5,
+                  fontWeight: 600,
                   fontFamily: 'JetBrains Mono, monospace',
                 },
               },
@@ -263,27 +300,46 @@ export function QuadrantScatterChart({
                 {
                   coord: [0, 0],
                   lineStyle: {
-                    color: isDark ? 'rgba(148,163,184,0.34)' : 'rgba(100,116,139,0.32)',
+                    color: isDark ? 'rgba(148,163,184,0.3)' : 'rgba(100,116,139,0.28)',
                     type: 'dotted',
                     width: 1.4,
                   },
                   label: {
-                    show: true,
-                    position: 'middle',
-                    distance: 8,
-                    formatter: '예상 = 실제',
-                    color: textMuted,
-                    fontSize: 10.5,
+                    show: false,
                   },
                 },
                 { coord: [maxVal, maxVal] },
               ],
             ],
           },
+          markPoint: {
+            silent: true,
+            symbol: 'circle',
+            symbolSize: 0,
+            data: [
+              {
+                coord: [98, 98],
+                label: {
+                  show: true,
+                  formatter: '예상 = 실제',
+                  color: textMuted,
+                  fontSize: 10.5,
+                  fontWeight: 500,
+                  fontFamily: 'Pretendard, sans-serif',
+                  backgroundColor: isDark ? '#161922' : '#ffffff',
+                  borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#e2e8f0',
+                  borderWidth: 1,
+                  padding: [2, 6],
+                  borderRadius: 4,
+                },
+              },
+            ],
+          },
         },
         {
           name: 'Q3',
           type: 'scatter',
+          z: 3,
           data: byQ.Q3,
           labelLayout: { hideOverlap: true },
           emphasis: { scale: 1.5 },
@@ -291,6 +347,7 @@ export function QuadrantScatterChart({
         {
           name: 'Q4',
           type: 'scatter',
+          z: 4,
           data: byQ.Q4,
           labelLayout: { hideOverlap: true },
           emphasis: { scale: 1.4 },
@@ -298,6 +355,7 @@ export function QuadrantScatterChart({
         {
           name: 'Q1',
           type: 'scatter',
+          z: 5,
           data: byQ.Q1,
           labelLayout: { hideOverlap: true },
           emphasis: { scale: 1.4 },
@@ -305,6 +363,7 @@ export function QuadrantScatterChart({
         {
           name: 'Q2',
           type: 'scatter',
+          z: 6,
           data: byQ.Q2,
           labelLayout: { hideOverlap: true },
           emphasis: { scale: 1.35 },
@@ -313,73 +372,94 @@ export function QuadrantScatterChart({
           ? [{ name: 'selected', type: 'scatter', silent: true, z: 10, data: [selectedItem] }]
           : []),
       ],
+      // Opaque, compact 2-line badges placed strictly inside each quadrant's open space (zero dashed-line overlap)
       graphic: [
         {
           type: 'text',
-          right: 44,
-          top: 58,
+          z: 30,
+          left: '36%',
+          top: 64,
           style: {
-            text: `${QUADRANT_META.Q1.label} (${QUADRANT_META.Q1.axisHint})`,
+            text: `${QUADRANT_META.Q1.label}\n${QUADRANT_META.Q1.axisHint}`,
             fill: colQ1,
             fontSize: 11.5,
             fontWeight: 700,
+            lineHeight: 16,
             fontFamily: 'Pretendard, sans-serif',
-            backgroundColor: pillBg('Q1'),
-            borderColor: pillBorder('Q1'),
-            borderWidth: 1,
-            borderRadius: 6,
-            padding: [4, 8],
+            backgroundColor: boxBg('Q1'),
+            borderColor: boxBorder('Q1'),
+            borderWidth: 1.2,
+            borderRadius: 8,
+            padding: [5, 10],
+            shadowColor: isDark ? 'rgba(0,0,0,0.4)' : 'rgba(15,23,42,0.08)',
+            shadowBlur: 6,
+            shadowOffsetY: 2,
           },
         },
         {
           type: 'text',
-          right: 44,
+          z: 30,
+          right: 80,
           bottom: 66,
           style: {
-            text: `${QUADRANT_META.Q2.label} (${QUADRANT_META.Q2.axisHint})`,
+            text: `${QUADRANT_META.Q2.label}\n${QUADRANT_META.Q2.axisHint}`,
             fill: colQ2,
             fontSize: 11.5,
             fontWeight: 700,
+            lineHeight: 16,
             fontFamily: 'Pretendard, sans-serif',
-            backgroundColor: pillBg('Q2'),
-            borderColor: pillBorder('Q2'),
-            borderWidth: 1,
-            borderRadius: 6,
-            padding: [4, 8],
+            backgroundColor: boxBg('Q2'),
+            borderColor: boxBorder('Q2'),
+            borderWidth: 1.2,
+            borderRadius: 8,
+            padding: [5, 10],
+            shadowColor: isDark ? 'rgba(0,0,0,0.4)' : 'rgba(15,23,42,0.08)',
+            shadowBlur: 6,
+            shadowOffsetY: 2,
           },
         },
         {
           type: 'text',
+          z: 30,
           left: 72,
-          top: 58,
+          top: 64,
           style: {
-            text: `${QUADRANT_META.Q4.label} (${QUADRANT_META.Q4.axisHint})`,
+            text: `${QUADRANT_META.Q4.label}\n${QUADRANT_META.Q4.axisHint}`,
             fill: colQ4,
             fontSize: 11.5,
             fontWeight: 700,
+            lineHeight: 16,
             fontFamily: 'Pretendard, sans-serif',
-            backgroundColor: pillBg('Q4'),
-            borderColor: pillBorder('Q4'),
-            borderWidth: 1,
-            borderRadius: 6,
-            padding: [4, 8],
+            backgroundColor: boxBg('Q4'),
+            borderColor: boxBorder('Q4'),
+            borderWidth: 1.2,
+            borderRadius: 8,
+            padding: [5, 10],
+            shadowColor: isDark ? 'rgba(0,0,0,0.4)' : 'rgba(15,23,42,0.08)',
+            shadowBlur: 6,
+            shadowOffsetY: 2,
           },
         },
         {
           type: 'text',
+          z: 30,
           left: 72,
-          bottom: 132,
+          bottom: 120,
           style: {
-            text: `${QUADRANT_META.Q3.label} (${QUADRANT_META.Q3.axisHint})`,
+            text: `${QUADRANT_META.Q3.label}\n${QUADRANT_META.Q3.axisHint}`,
             fill: colQ3,
             fontSize: 11,
-            fontWeight: 600,
+            fontWeight: 700,
+            lineHeight: 15,
             fontFamily: 'Pretendard, sans-serif',
-            backgroundColor: pillBg('Q3'),
-            borderColor: pillBorder('Q3'),
-            borderWidth: 1,
-            borderRadius: 6,
-            padding: [3, 7],
+            backgroundColor: boxBg('Q3'),
+            borderColor: boxBorder('Q3'),
+            borderWidth: 1.2,
+            borderRadius: 8,
+            padding: [4, 9],
+            shadowColor: isDark ? 'rgba(0,0,0,0.4)' : 'rgba(15,23,42,0.08)',
+            shadowBlur: 6,
+            shadowOffsetY: 2,
           },
         },
       ],

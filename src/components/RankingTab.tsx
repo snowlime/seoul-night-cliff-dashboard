@@ -143,7 +143,7 @@ export function RankingTab({
                     자정 유지율 <SortIcon col="retentionRate" />
                   </button>
                 </th>
-                <th className="px-4 py-3">노선 상태</th>
+                <th className="px-4 py-3">심야버스</th>
                 <th className="w-20 px-4 py-3 text-center">지도</th>
               </tr>
             </thead>
@@ -197,12 +197,12 @@ export function RankingTab({
                         {d.inCurrentFirefly ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
                             <span className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-amber-400" />
-                            현재 경유
+                            현재 버스
                           </span>
                         ) : d.inProposedFirefly ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-800 dark:bg-violet-400/15 dark:text-violet-300">
                             <span className="h-1.5 w-1.5 rounded-full bg-violet-600 dark:bg-violet-400" />
-                            제안 후보
+                            제안 버스
                           </span>
                         ) : (
                           <span className="text-[var(--text-muted)]">미연결</span>
